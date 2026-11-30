@@ -28,7 +28,7 @@ Players can reconnect automatically or enter the same code in the browser that s
 Use WASD, arrows, or the touch joystick. Leave your color and reconnect to it to capture an enclosed area. Crossing another player's open trail knocks that player out and sends them back after the configured delay. Crossing your own open trail sends you back immediately. Both resets preserve captured turf. The server applies these rules, tracks positions and scores, and sends the same final ranking to all players.
 
 Enable **Auto-run** in settings to keep moving after releasing a direction. Press **Space** or the in-match pause button to stop auto-run. Respawning clears the saved direction.
-
+TEST
 ```sh
 npm run typecheck
 npm test
