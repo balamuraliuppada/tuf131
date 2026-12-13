@@ -1,9 +1,10 @@
-﻿import type { MatchEntrant, MoveInput, RuleEvent } from '../turf/match'
+import type { MatchEntrant, MoveInput, RuleEvent } from '../turf/match'
 import type { AvatarConfig, GameSnapshot, MatchSettings } from '../turf/types'
 
 export interface RoomState {
   code: string
   hostId: string
+  ownerId: string
   localId: string
   players: Array<MatchEntrant & { connected?: boolean }>
   settings: MatchSettings
@@ -17,7 +18,7 @@ export type RoomRequest =
   | { type: 'customize'; nickname: string; avatar: AvatarConfig }
   | { type: 'ready'; ready: boolean }
   | { type: 'settings'; settings: MatchSettings }
-  | { type: 'start' | 'end' }
+  | { type: 'start' | 'end' | 'history' }
   | ({ type: 'input' } & MoveInput)
 
 export interface RoomSnapshot extends Omit<GameSnapshot, 'territory' | 'trail' | 'localId'> {
@@ -26,6 +27,7 @@ export interface RoomSnapshot extends Omit<GameSnapshot, 'territory' | 'trail' |
 }
 
 export type RoomMessage =
+  | { type: 'history'; matches: Array<{ matchId: number; endedAt: number; standings: Array<{ nickname: string; territory: number; knockouts: number }> }> }
   | { type: 'room'; room: RoomState; seatToken?: string }
   | { type: 'match'; matchId: number; boardVersion: number; snapshot: RoomSnapshot; events: RuleEvent[] }
   | { type: 'error'; message: string }
@@ -64,7 +66,7 @@ export class MultiplayerClient {
         if (this.socket !== socket) return
         let message: RoomMessage
         try { message = JSON.parse(String(event.data)) as RoomMessage } catch { return }
-        if (message?.type === 'room' || message?.type === 'match' || message?.type === 'error') this.message(message)
+        if (message?.type === 'room' || message?.type === 'match' || message?.type === 'history' || message?.type === 'error') this.message(message)
       }
       socket.onclose = event => {
         if (this.socket !== socket) return

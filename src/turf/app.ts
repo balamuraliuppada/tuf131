@@ -215,6 +215,7 @@ export class TurfApp {
         } else this.startGame(this.pendingMode)
         break
       case 'create-room': this.connectToRoom(true); break
+      case 'history': this.multiplayer.send({ type: 'history' }); break
       case 'toggle-ready': this.multiplayer.send({ type: 'ready', ready: !this.localRoomPlayer()?.ready }); break
       case 'copy-room': this.copyRoom(); break
       case 'start-room': this.multiplayer.send({ type: 'start' }); break
@@ -388,6 +389,23 @@ export class TurfApp {
   }
 
   private receiveRoom(message: RoomMessage): void {
+    if (message.type === 'history') {
+      if (this.screen !== 'lobby' || !this.room) return
+      const dialog = document.createElement('dialog')
+      dialog.className = 'room-history'
+      dialog.setAttribute('aria-label', 'Match history')
+      dialog.innerHTML = `<form method="dialog"><button class="button button-secondary">Close</button></form>
+        <h2>Match history</h2><p>Room ${this.room.code} · Last 24 hours</p>
+        ${message.matches.reverse().map(match => `<table>
+          <caption>Match #${match.matchId} · ${new Date(match.endedAt).toLocaleString()}</caption>
+          <thead><tr><th>Rank</th><th>Player</th><th>Turf</th><th>Kills</th></tr></thead>
+          <tbody>${match.standings.map((row, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(row.nickname)}</td><td>${row.territory.toFixed(1)}%</td><td>${row.knockouts}</td></tr>`).join('')}</tbody>
+        </table>`).join('') || '<p>Finish a match to see the standings here.</p>'}`
+      dialog.addEventListener('close', () => dialog.remove())
+      this.root.append(dialog)
+      dialog.showModal()
+      return
+    }
     if (message.type === 'error') {
       if (this.connecting || this.reconnectAttempts) this.showRoomFailure(message.message)
       else this.setRoomMessage(message.message)
@@ -424,7 +442,7 @@ export class TurfApp {
       this.remoteTrail = decodeGrid(current.trail)
       this.remoteBoardVersion = message.boardVersion
     }
-    const snapshot: GameSnapshot = { ...current, localId: room.localId, territory: this.remoteTerritory, trail: this.remoteTrail }
+    const snapshot: GameSnapshot = { ...current, localId: current.players.some(p => p.id === room.localId) ? room.localId : '', territory: this.remoteTerritory, trail: this.remoteTrail }
     if (message.matchId !== this.matchId || (this.screen === 'lobby' && snapshot.phase !== 'ended')) {
       this.matchId = message.matchId
       this.editingLobbyAvatar = false
@@ -477,10 +495,10 @@ export class TurfApp {
         <div class="players-heading"><span>PLAYERS <b>${room.players.length}/${room.settings.maxPlayers}</b></span><span class="connection-state"><i></i> Connected</span></div>
         <div class="player-grid">
           ${room.players.map(player => `<div class="player-card ${player.id === room.localId ? 'is-local' : ''}" style="--swatch:${COLORS[player.avatar.color]}">
-            <div class="player-dot" aria-hidden="true">&#9679;</div><div><strong>${escapeHtml(player.nickname)}</strong><span>${player.id === room.hostId ? 'Host' : 'Player'}${player.id === room.localId ? ' (you)' : ''}</span></div>
+            <div class="player-dot" aria-hidden="true">&#9679;</div><div><strong>${escapeHtml(player.nickname)}</strong><span>${player.id === room.hostId ? (room.ownerId === player.id ? 'Host' : 'Temporary host') : 'Player'}${player.id === room.localId ? ' (you)' : ''}</span></div>
             <span class="ready-state ${player.ready ? 'ready' : ''}">${player.connected === false ? 'RECONNECTING' : player.ready ? 'READY' : 'WAITING'}</span>
           </div>`).join('')}
-          ${Array.from({ length: room.settings.maxPlayers - room.players.length }, () => '<div class="player-card empty-slot"><div class="empty-plus">+</div><span>Open slot</span></div>').join('')}
+          ${Array.from({ length: room.settings.maxPlayers - room.players.length }, (_, index) => index === 0 && !room.players.some(p => p.id === room.ownerId) ? '<div class="player-card empty-slot"><span>Reserved for creator</span></div>' : '<div class="player-card empty-slot"><div class="empty-plus">+</div><span>Open slot</span></div>').join('')}
         </div>
         <div class="lobby-actions">
           <button class="button button-secondary" data-action="toggle-ready">${local?.ready ? 'Set unready' : 'Ready up'}</button>
@@ -488,6 +506,7 @@ export class TurfApp {
         </div>
         <p class="room-status" data-room-status role="status">${escapeHtml(this.roomMessage || waiting)}</p>
       </section><aside class="lobby-side">
+        <button class="button button-secondary" data-action="history">Match history</button>
         <button class="button button-secondary lobby-customize" data-action="edit-lobby-avatar">Customize avatar</button>
         <div class="glass-card settings-card">
           <div class="card-kicker">MATCH SETTINGS</div>

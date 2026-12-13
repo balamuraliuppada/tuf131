@@ -79,12 +79,30 @@ function sendRoom(room, socket) {
     type: 'room',
     seatToken: member?.seatToken,
     room: {
-      code: room.code, hostId: room.hostId, settings: room.settings,
+      code: room.code, hostId: room.hostId, ownerId: room.owner.player.id, settings: room.settings,
       players: [...room.members.values()].map(({ player, socket }) => ({ ...player, connected: Boolean(socket) })),
       phase: room.match?.phase ?? 'lobby',
       localId: member?.player.id ?? '',
     },
   })
+}
+
+function pruneHistory(room) {
+  const cutoff = Date.now() - 86_400_000
+  while (room.history[0]?.endedAt <= cutoff) room.history.shift()
+}
+
+function finishMatch(room) {
+  const standings = room.match.snapshot().players
+    .map(({ nickname, territory, knockouts }) => ({ nickname, territory, knockouts }))
+    .sort((a, b) => b.territory - a.territory || b.knockouts - a.knockouts)
+  pruneHistory(room)
+  room.history.push({ matchId: room.matchId, endedAt: Date.now(), standings })
+  broadcastRoom(room)
+}
+
+function roomSize(room) {
+  return room.members.size + Number(!room.members.has(room.owner.player.id))
 }
 
 function broadcastRoom(room) {
@@ -137,7 +155,10 @@ function attach(socket, room, member) {
   member.inputAt = 0
   room.emptySince = undefined
   if (previous) previous.close(4001, 'Seat opened in another tab')
-  if (!room.members.get(room.hostId)?.socket) room.hostId = member.player.id
+  if (member === room.owner || !room.members.get(room.hostId)?.socket) {
+    room.hostId = member.player.id
+    member.player.ready = true
+  }
 }
 
 function join(socket, message) {
@@ -146,12 +167,18 @@ function join(socket, message) {
   let room
   if (message.type === 'create') {
     if (rooms.size >= 128) return error(socket, 'The server is full. Try again shortly.')
-    room = { code: roomCode(), hostId: '', members: new Map(), spectators: new Set(), settings: settings(message.settings), matchId: 0, gridVersion: -1 }
+    room = { code: roomCode(), hostId: '', history: [], members: new Map(), spectators: new Set(), settings: settings(message.settings), matchId: 0, gridVersion: -1 }
     rooms.set(room.code, room)
   } else {
     const code = typeof message.code === 'string' ? message.code.trim().toUpperCase() : ''
     room = rooms.get(code)
     if (!room) return error(socket, 'Room code not found.')
+    // Keep the creator's identity even after cleanup or a new round removes their seat.
+    if (message.seatToken === room.owner.seatToken && !room.members.has(room.owner.player.id)) {
+      const { player } = room.owner
+      player.avatar = avatar(player.avatar, room, player.id)
+      room.members.set(player.id, room.owner)
+    }
     const saved = typeof message.seatToken === 'string' && [...room.members.values()].find(member => member.seatToken === message.seatToken)
     if (saved) {
       attach(socket, room, saved)
@@ -167,12 +194,14 @@ function join(socket, message) {
       sendMatch(room, socket, matchPayload(room))
       return
     }
+    if (roomSize(room) >= room.settings.maxPlayers && !room.members.has(room.owner.player.id)) return error(socket, 'The last seat is reserved for the room creator.')
     if (room.members.size >= room.settings.maxPlayers) return error(socket, 'This room is full.')
   }
   const id = randomUUID()
   if (!room.hostId) room.hostId = id
   const player = { id, nickname: nickname(message.nickname), avatar: avatar(message.avatar, room, id), ready: room.hostId === id }
   const member = { seatToken: randomUUID(), player, input: { x: 0, z: 0 }, inputAt: 0 }
+  room.owner ??= member
   room.members.set(id, member)
   attach(socket, room, member)
   broadcastRoom(room)
@@ -204,12 +233,17 @@ function receive(socket, message) {
   }
   const member = room?.members.get(socket.playerId)
   if (member?.socket !== socket) return
+  if (message.type === 'history') {
+    pruneHistory(room)
+    send(socket, { type: 'history', matches: room.history })
+    return
+  }
   if (message.type === 'start') return start(room, socket)
   if (message.type === 'end') {
     if (socket.playerId !== room.hostId) return error(socket, 'Only the host can end the match.')
     if (!active(room)) return
     room.match.end()
-    broadcastRoom(room)
+    finishMatch(room)
     broadcastMatch(room)
     return
   }
@@ -234,7 +268,7 @@ function receive(socket, message) {
     case 'settings': {
       if (socket.playerId !== room.hostId) return error(socket, 'Only the host can change arena settings.')
       const next = settings(message.settings)
-      if (next.maxPlayers < room.members.size) return error(socket, 'That player limit is below the current room size.')
+      if (next.maxPlayers < roomSize(room)) return error(socket, 'That player limit is below the current room size.')
       room.settings = next
       break
     }
@@ -354,7 +388,7 @@ setInterval(() => {
         }
       }
       const ended = room.match.phase === 'ended'
-      if (ended) broadcastRoom(room)
+      if (ended) finishMatch(room)
       if (ended || frame % 2 === 0) broadcastMatch(room)
     }
   }
@@ -363,6 +397,7 @@ setInterval(() => {
 setInterval(() => {
   const now = Date.now()
   for (const room of rooms.values()) {
+    pruneHistory(room)
     if (active(room)) continue
     if (room.emptySince && now - room.emptySince >= seatGraceMs) {
       for (const socket of room.spectators) socket.close(1001, 'Room closed')

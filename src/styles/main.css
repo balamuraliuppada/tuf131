@@ -134,3 +134,12 @@ input[type="range"] { accent-color: var(--yellow); }
   padding: 8px 12px;
   text-align: center;
 }
+
+.room-history{width:min(94vw,32rem);max-height:80dvh;margin:auto;padding:1.2rem;border:1px solid #ffffff35;border-radius:20px;background:#172442;color:white;overflow:auto}
+.room-history::backdrop{background:#071127bd}
+.room-history form{float:right}
+.room-history table{clear:both;width:100%;border-collapse:collapse;text-align:left}
+.room-history caption{text-align:left;padding:1.4rem 0 .5rem;font-weight:700}
+.room-history th,.room-history td{padding:.45rem .2rem;border-bottom:1px solid #ffffff24;overflow-wrap:anywhere}
+.room-history th,.room-history p{color:#bed0ed;font-size:.85rem}
+.room-history tbody tr:first-child{color:#ffdb68;font-weight:700}
