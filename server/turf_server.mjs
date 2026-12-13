@@ -94,7 +94,7 @@ function pruneHistory(room) {
 
 function finishMatch(room) {
   const standings = room.match.snapshot().players
-    .map(({ nickname, territory, knockouts }) => ({ nickname, territory, knockouts }))
+    .map(({ id, nickname, territory, knockouts }) => ({ id, nickname, territory, knockouts }))
     .sort((a, b) => b.territory - a.territory || b.knockouts - a.knockouts)
   pruneHistory(room)
   room.history.push({ matchId: room.matchId, endedAt: Date.now(), standings })

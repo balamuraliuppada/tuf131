@@ -143,3 +143,11 @@ input[type="range"] { accent-color: var(--yellow); }
 .room-history th,.room-history td{padding:.45rem .2rem;border-bottom:1px solid #ffffff24;overflow-wrap:anywhere}
 .room-history th,.room-history p{color:#bed0ed;font-size:.85rem}
 .room-history tbody tr:first-child{color:#ffdb68;font-weight:700}
+.past-results{display:block;width:100%;margin-top:.5rem;padding:.55rem;border-top:1px solid #ffffff30;color:var(--yellow);pointer-events:auto}
+.room-history caption strong{display:block;color:#ffdb68;margin-top:.4rem}
+.history-summary{border-top:1px solid #ffffff45;margin-top:1.4rem;padding-top:1rem;overflow-x:auto}
+.history-summary label{display:flex;align-items:center;justify-content:space-between;margin:.8rem 0}
+.history-summary select{background:#25385b;color:white;border:1px solid #ffffff50;border-radius:8px;padding:.5rem}
+.history-summary table{font-size:clamp(.74rem,2vw,.9rem)}
+.history-summary th{white-space:nowrap;font-size:inherit}
+.result-footer{flex-wrap:wrap}

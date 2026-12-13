@@ -1,3 +1,4 @@
+import type { HistoryMatch } from '../turf/history'
 import type { MatchEntrant, MoveInput, RuleEvent } from '../turf/match'
 import type { AvatarConfig, GameSnapshot, MatchSettings } from '../turf/types'
 
@@ -27,7 +28,7 @@ export interface RoomSnapshot extends Omit<GameSnapshot, 'territory' | 'trail' |
 }
 
 export type RoomMessage =
-  | { type: 'history'; matches: Array<{ matchId: number; endedAt: number; standings: Array<{ nickname: string; territory: number; knockouts: number }> }> }
+  | { type: 'history'; matches: HistoryMatch[] }
   | { type: 'room'; room: RoomState; seatToken?: string }
   | { type: 'match'; matchId: number; boardVersion: number; snapshot: RoomSnapshot; events: RuleEvent[] }
   | { type: 'error'; message: string }

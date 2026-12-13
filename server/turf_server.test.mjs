@@ -155,7 +155,7 @@ test('friend codes, ready roster, authority, shared movement and final results',
     const { matches } = await creator.until(m => m.type === 'history')
     assert.deepEqual(matches.map(m => m.matchId), [1, 2])
     assert.deepEqual(matches[0].standings, results[0].snapshot.players
-      .map(({ nickname, territory, knockouts }) => ({ nickname, territory, knockouts }))
+      .map(({ id, nickname, territory, knockouts }) => ({ id, nickname, territory, knockouts }))
       .sort((a, b) => b.territory - a.territory || b.knockouts - a.knockouts))
     creator.socket.terminate()
     await guest.until(m => m.type === 'room' && m.room.hostId === guestRoom.localId)

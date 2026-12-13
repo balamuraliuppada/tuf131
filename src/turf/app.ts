@@ -1,3 +1,4 @@
+import { rankHistory, type HistoryMetric } from './history'
 import { VictoryFireworks } from './victoryFireworks'
 import { Audio, type Sfx } from '../engine/audio'
 import { appStore } from '../stores/appStore'
@@ -390,17 +391,37 @@ export class TurfApp {
 
   private receiveRoom(message: RoomMessage): void {
     if (message.type === 'history') {
-      if (this.screen !== 'lobby' || !this.room) return
+      if (!this.room || this.root.querySelector('.room-history')) return
       const dialog = document.createElement('dialog')
       dialog.className = 'room-history'
       dialog.setAttribute('aria-label', 'Match history')
       dialog.innerHTML = `<form method="dialog"><button class="button button-secondary">Close</button></form>
         <h2>Match history</h2><p>Room ${this.room.code} · Last 24 hours</p>
-        ${message.matches.reverse().map(match => `<table>
-          <caption>Match #${match.matchId} · ${new Date(match.endedAt).toLocaleString()}</caption>
+        ${message.matches.slice().reverse().map(match => `<table>
+          <caption>Match #${match.matchId} · ${new Date(match.endedAt).toLocaleString()}<br><strong>Winner ? ${escapeHtml(match.standings[0].nickname)}</strong></caption>
           <thead><tr><th>Rank</th><th>Player</th><th>Turf</th><th>Kills</th></tr></thead>
           <tbody>${match.standings.map((row, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(row.nickname)}</td><td>${row.territory.toFixed(1)}%</td><td>${row.knockouts}</td></tr>`).join('')}</tbody>
         </table>`).join('') || '<p>Finish a match to see the standings here.</p>'}`
+      if (message.matches.length) {
+        dialog.insertAdjacentHTML('beforeend', `<section class="history-summary">
+          <h3>Room standings</h3>
+          <label>Rank by <select>
+            <option value="wins">Wins</option><option value="kills">Kills</option>
+            <option value="occupancy">Overall occupancy</option>
+          </select></label>
+          <p>Occupancy is average final turf across matches played.</p>
+          <table><thead><tr><th>#</th><th>Player</th><th>Played</th><th>Wins</th><th>Kills</th><th>Avg turf</th></tr></thead>
+          <tbody></tbody></table></section>`)
+        const select = dialog.querySelector('select')!
+        const renderRanks = () => {
+          const metric = select.value as HistoryMetric
+          const rows = rankHistory(message.matches, metric)
+          dialog.querySelector('.history-summary tbody')!.innerHTML = rows.map(row =>
+            `<tr><td>${row.rank}</td><td>${escapeHtml(row.nickname)}</td><td>${row.played}</td><td>${row.wins}</td><td>${row.kills}</td><td>${row.occupancy.toFixed(1)}%</td></tr>`).join('')
+        }
+        select.addEventListener('change', renderRanks)
+        renderRanks()
+      }
       dialog.addEventListener('close', () => dialog.remove())
       this.root.append(dialog)
       dialog.showModal()
@@ -554,7 +575,7 @@ export class TurfApp {
             <button class="round-icon" data-action="fullscreen" aria-label="Fullscreen" title="Fullscreen">&#9974;</button>
           </div>
         </div>
-        <div class="hud-middle"><div id="leaderboard-panel" class="leaderboard glass-card" data-score-panel><div class="leaderboard-title"><span>LEADERBOARD</span><span>LIVE</span></div><div data-hud="leaderboard"></div></div></div>
+        <div class="hud-middle"><div id="leaderboard-panel" class="leaderboard glass-card" data-score-panel><div class="leaderboard-title"><span>LEADERBOARD</span><span>LIVE</span></div><div data-hud="leaderboard"></div>${this.room?.localId ? '<button class="text-button past-results" data-action="history">Past Results</button>' : ''}</div></div>
         <div class="hud-bottom">
           <div id="minimap-panel" class="minimap glass-card" data-score-panel><div class="minimap-head"><span>ARENA MAP</span><span data-hud="map-theme">MEADOW</span></div><canvas width="160" height="160" data-hud="minimap"></canvas></div>
           <div class="game-controls">
@@ -635,7 +656,7 @@ export class TurfApp {
     const announcement = document.querySelector('#match-announcement')
     if (announcement && winner) announcement.textContent = `${winner.nickname} wins Turf Clash with ${winner.territory.toFixed(1)}% of the arena.`
     this.engine.resetPreview()
-    this.root.innerHTML = `<div class="app-shell results-screen" style="--winner:${COLORS[winner?.color ?? 'yellow']}"><div class="victory-sky" aria-hidden="true"></div><canvas class="victory-fireworks" aria-hidden="true"></canvas>${this.topbar('results')}<main class="results-layout"><section class="results-hero"><div class="result-kicker">ARENA CHAMPION</div><div class="champion-stage"><canvas class="champion-portrait" role="img" aria-label="Crowned winning avatar"></canvas></div><h1>${escapeHtml(winner?.nickname ?? 'Nova')} <em>rules the turf.</em></h1><p>${winner?.territory.toFixed(1) ?? '0.0'}% captured · ${winner?.knockouts ?? 0} knockouts · ${formatTime(snapshot.settings.duration * 60)}</p><div class="result-actions"><button class="button button-primary" data-action="play-again" ${this.room && !this.isHost() ? 'disabled' : ''}>${this.room && !this.isHost() ? 'Waiting for host' : 'Play again'} <span>↗</span></button><button class="button button-secondary" data-action="results-lobby">Return to lobby</button></div><p class="room-status" data-room-status role="status"></p><button class="text-button celebration-replay" data-action="replay-celebration">&#10022; Replay fireworks</button></section><section class="results-board glass-card"><div class="results-board-head"><span>FINAL RANKING</span><span>TURF · KOs</span></div>${rows.map((row, index) => `<div class="result-row ${index === 0 ? 'winner-row' : ''}"><span class="result-rank">${index === 0 ? '✦' : String(index + 1).padStart(2, '0')}</span><i style="background:${COLORS[row.color]}"></i><strong>${escapeHtml(row.nickname)}</strong><span>${row.territory.toFixed(1)}%</span><small>${row.knockouts} KO</small></div>`).join('')}<div class="result-footer"><button class="text-button" data-action="change-avatar">Change avatar</button><button class="text-button" data-action="share-results">Share results ↗</button><button class="text-button" data-action="exit-game">Exit game</button></div></section></main></div>`
+    this.root.innerHTML = `<div class="app-shell results-screen" style="--winner:${COLORS[winner?.color ?? 'yellow']}"><div class="victory-sky" aria-hidden="true"></div><canvas class="victory-fireworks" aria-hidden="true"></canvas>${this.topbar('results')}<main class="results-layout"><section class="results-hero"><div class="result-kicker">ARENA CHAMPION</div><div class="champion-stage"><canvas class="champion-portrait" role="img" aria-label="Crowned winning avatar"></canvas></div><h1>${escapeHtml(winner?.nickname ?? 'Nova')} <em>rules the turf.</em></h1><p>${winner?.territory.toFixed(1) ?? '0.0'}% captured · ${winner?.knockouts ?? 0} knockouts · ${formatTime(snapshot.settings.duration * 60)}</p><div class="result-actions"><button class="button button-primary" data-action="play-again" ${this.room && !this.isHost() ? 'disabled' : ''}>${this.room && !this.isHost() ? 'Waiting for host' : 'Play again'} <span>↗</span></button><button class="button button-secondary" data-action="results-lobby">Return to lobby</button></div><p class="room-status" data-room-status role="status"></p><button class="text-button celebration-replay" data-action="replay-celebration">&#10022; Replay fireworks</button></section><section class="results-board glass-card"><div class="results-board-head"><span>FINAL RANKING</span><span>TURF · KOs</span></div>${rows.map((row, index) => `<div class="result-row ${index === 0 ? 'winner-row' : ''}"><span class="result-rank">${index === 0 ? '✦' : String(index + 1).padStart(2, '0')}</span><i style="background:${COLORS[row.color]}"></i><strong>${escapeHtml(row.nickname)}</strong><span>${row.territory.toFixed(1)}%</span><small>${row.knockouts} KO</small></div>`).join('')}<div class="result-footer">${this.room?.localId ? '<button class="text-button" data-action="history">Past Results</button>' : ''}<button class="text-button" data-action="change-avatar">Change avatar</button><button class="text-button" data-action="share-results">Share results ↗</button><button class="text-button" data-action="exit-game">Exit game</button></div></section></main></div>`
     const canvas = this.root.querySelector<HTMLCanvasElement>('.victory-fireworks')
     if (canvas) this.fireworks = new VictoryFireworks(canvas, COLORS[winner?.color ?? 'yellow'], sound => this.playSound(sound))
     const portrait = this.root.querySelector<HTMLCanvasElement>('.champion-portrait')
